@@ -46,7 +46,36 @@ from commands._common import parse_kv
 
 def _find_targets(tag_key, tag_val):
     """Return {"ec2": [...], "volume": [...]} matching tag in non-terminal state."""
-    raise NotImplementedError("TODO: implement _find_targets — see test_clean.py")
+    ec2 = boto3.client("ec2")
+    
+    # Find EC2 instances
+    paginator = ec2.get_paginator("describe_instances")
+    ec2_ids = []
+    for page in paginator.paginate():
+        for reservation in page.get("Reservations", []):
+            for instance in reservation.get("Instances", []):
+                iid = instance["InstanceId"]
+                state = instance["State"]["Name"]
+                if state in ("terminated", "shutting-down"):
+                     continue
+                tags = {t["Key"]: t["Value"] for t in instance.get("Tags", [])}
+                if tags.get(tag_key) == tag_val:
+                     ec2_ids.append(iid)
+                     
+    # Find EBS volumes
+    paginator_vol = ec2.get_paginator("describe_volumes")
+    volume_ids = []
+    for page in paginator_vol.paginate():
+        for volume in page.get("Volumes", []):
+            vid = volume["VolumeId"]
+            state = volume["State"]
+            if state != "available":
+                 continue
+            tags = {t["Key"]: t["Value"] for t in volume.get("Tags", [])}
+            if tags.get(tag_key) == tag_val:
+                 volume_ids.append(vid)
+                 
+    return {"ec2": ec2_ids, "volume": volume_ids}
 
 
 def run(args):
@@ -56,4 +85,27 @@ def run(args):
         args.tag    — "key=value" string (REQUIRED)
         args.apply  — bool, must be True to actually delete (default False = dry-run)
     """
-    raise NotImplementedError("TODO: implement run() — see module docstring")
+    tag_key, tag_val = parse_kv(args.tag)
+    targets = _find_targets(tag_key, tag_val)
+    
+    if not targets["ec2"] and not targets["volume"]:
+        print("Nothing to clean.")
+        return
+        
+    if not args.apply:
+        print("Dry-run mode: the following resources would be cleaned:")
+        if targets["ec2"]:
+            print(f"  EC2 instances to terminate: {targets['ec2']}")
+        if targets["volume"]:
+            print(f"  EBS volumes to delete: {targets['volume']}")
+        print("(dry-run — pass --apply to actually delete)")
+    else:
+        ec2 = boto3.client("ec2")
+        if targets["ec2"]:
+            ec2.terminate_instances(InstanceIds=targets["ec2"])
+            for iid in targets["ec2"]:
+                print(f"Terminated EC2 {iid}")
+        if targets["volume"]:
+            for vid in targets["volume"]:
+                ec2.delete_volume(VolumeId=vid)
+                print(f"Deleted EBS volume {vid}")

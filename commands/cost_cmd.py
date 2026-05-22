@@ -66,4 +66,45 @@ def run(args):
         args.tag   — "key=value" string (REQUIRED)
         args.days  — int, default 7
     """
-    raise NotImplementedError("TODO: implement cost — see module docstring")
+    tag_key, tag_val = parse_kv(args.tag)
+    
+    end_date = date.today()
+    start_date = end_date - timedelta(days=args.days)
+    yesterday = end_date - timedelta(days=1)
+    
+    start_str = start_date.strftime("%Y-%m-%d")
+    end_str = end_date.strftime("%Y-%m-%d")
+    yesterday_str = yesterday.strftime("%Y-%m-%d")
+    
+    ce = boto3.client("ce")
+    
+    try:
+        response = ce.get_cost_and_usage(
+            TimePeriod={"Start": start_str, "End": end_str},
+            Granularity="DAILY",
+            Metrics=["UnblendedCost"],
+            Filter={"Tags": {"Key": tag_key, "Values": [tag_val]}},
+            GroupBy=[{"Type": "DIMENSION", "Key": "SERVICE"}],
+        )
+    except Exception as e:
+        print(f"AWS error: {e}")
+        return
+
+    costs = defaultdict(float)
+    for time_period in response.get("ResultsByTime", []):
+        for group in time_period.get("Groups", []):
+            service_name = group["Keys"][0]
+            amount = float(group["Metrics"]["UnblendedCost"]["Amount"])
+            costs[service_name] += amount
+
+    print(f"Cost for {args.tag} over last {args.days} days ({start_str} → {yesterday_str}):")
+    print("-" * 60)
+    
+    total_cost = 0.0
+    sorted_services = sorted(costs.items(), key=lambda x: x[1], reverse=True)
+    for service, cost in sorted_services:
+        total_cost += cost
+        print(f"  {service:<44} $ {cost:>7.2f}")
+        
+    print("-" * 60)
+    print(f"  {'TOTAL':<44} $ {total_cost:>7.2f}")
