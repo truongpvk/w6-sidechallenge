@@ -49,7 +49,19 @@ def _list_ec2(want, missing):
     Returns:
         list of (instance_id, instance_type, state, tags_dict) tuples
     """
-    raise NotImplementedError("TODO: implement _list_ec2 — see test_list.py for expected behavior")
+    ec2 = boto3.client("ec2")
+    paginator = ec2.get_paginator("describe_instances")
+    results = []
+    for page in paginator.paginate():
+        for reservation in page.get("Reservations", []):
+            for instance in reservation.get("Instances", []):
+                iid = instance["InstanceId"]
+                itype = instance["InstanceType"]
+                state = instance["State"]["Name"]
+                tags = tags_to_dict(instance.get("Tags", []))
+                if tags_match(tags, want, missing):
+                    results.append((iid, itype, state, tags))
+    return results
 
 
 def _list_rds(want, missing):
@@ -61,7 +73,25 @@ def _list_rds(want, missing):
     Returns:
         list of (db_id, db_class, db_status, tags_dict) tuples
     """
-    raise NotImplementedError("TODO: implement _list_rds")
+    rds = boto3.client("rds")
+    paginator = rds.get_paginator("describe_db_instances")
+    results = []
+    for page in paginator.paginate():
+        for db in page.get("DBInstances", []):
+            db_id = db["DBInstanceIdentifier"]
+            db_class = db["DBInstanceClass"]
+            db_status = db["DBInstanceStatus"]
+            db_arn = db["DBInstanceArn"]
+            
+            try:
+                tag_resp = rds.list_tags_for_resource(ResourceName=db_arn)
+                tags = tags_to_dict(tag_resp.get("TagList", []))
+            except Exception:
+                tags = {}
+                
+            if tags_match(tags, want, missing):
+                results.append((db_id, db_class, db_status, tags))
+    return results
 
 
 def _list_s3(want, missing):
@@ -73,7 +103,20 @@ def _list_s3(want, missing):
     Returns:
         list of (bucket_name, "bucket", "active", tags_dict) tuples
     """
-    raise NotImplementedError("TODO: implement _list_s3")
+    s3 = boto3.client("s3")
+    results = []
+    resp = s3.list_buckets()
+    for bucket in resp.get("Buckets", []):
+        name = bucket["Name"]
+        try:
+            tag_resp = s3.get_bucket_tagging(Bucket=name)
+            tags = tags_to_dict(tag_resp.get("TagSet", []))
+        except Exception:
+            tags = {}
+            
+        if tags_match(tags, want, missing):
+            results.append((name, "bucket", "active", tags))
+    return results
 
 
 def _list_volume(want, missing):
@@ -83,7 +126,20 @@ def _list_volume(want, missing):
         list of (volume_id, "<type>-<size>GB", state, tags_dict) tuples
         e.g. ("vol-0abc", "gp2-100GB", "in-use", {"purpose": "practice"})
     """
-    raise NotImplementedError("TODO: implement _list_volume")
+    ec2 = boto3.client("ec2")
+    paginator = ec2.get_paginator("describe_volumes")
+    results = []
+    for page in paginator.paginate():
+        for volume in page.get("Volumes", []):
+            volume_id = volume["VolumeId"]
+            vtype = volume["VolumeType"]
+            vsize = volume["Size"]
+            state = volume["State"]
+            tags = tags_to_dict(volume.get("Tags", []))
+            type_size = f"{vtype}-{vsize}GB"
+            if tags_match(tags, want, missing):
+                results.append((volume_id, type_size, state, tags))
+    return results
 
 
 DISPATCH = {
@@ -108,4 +164,26 @@ def run(args):
         args.tag          — list[str], each "key=value"
         args.missing_tag  — list[str], each "key"
     """
-    raise NotImplementedError("TODO: implement run() — see module docstring")
+    want = [parse_kv(t) for t in (args.tag or [])]
+    missing = args.missing_tag or []
+    
+    dispatch_fn = DISPATCH.get(args.type)
+    if not dispatch_fn:
+        print(f"Unknown type: {args.type}")
+        return
+        
+    rows = dispatch_fn(want, missing)
+    
+    filters = []
+    if args.tag:
+        filters.extend(args.tag)
+    if args.missing_tag:
+        filters.extend(f"!{k}" for k in args.missing_tag)
+    filter_str = " " + " ".join(filters) if filters else ""
+    
+    header = f"{args.type.upper()}{filter_str} — {len(rows)} found:"
+    print(header)
+    print("-" * 78)
+    for r_id, r_type_or_class, r_state, r_tags in rows:
+        tag_str = " ".join(f"{k}={v}" for k, v in r_tags.items())
+        print(f"  {r_id:<25} {r_type_or_class:<14} {r_state:<12} {tag_str}")
