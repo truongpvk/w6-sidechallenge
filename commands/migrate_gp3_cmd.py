@@ -79,4 +79,45 @@ def run(args):
         args.apply       — bool, default False (dry-run)
         args.volume_id   — optional str, only migrate this volume when --apply
     """
-    raise NotImplementedError("TODO: implement migrate-gp3 — see module docstring")
+    ec2 = boto3.client("ec2")
+
+    filters = [{"Name": "volume-type", "Values": ["gp2"]}]
+    if args.volume_id:
+        filters.append({"Name": "volume-id", "Values": [args.volume_id]})
+
+    paginator = ec2.get_paginator("describe_volumes")
+    volumes = []
+    for page in paginator.paginate(Filters=filters):
+        for vol in page.get("Volumes", []):
+            vid = vol["VolumeId"]
+            size = vol["Size"]
+            attachments = vol.get("Attachments", [])
+            attached_to = attachments[0]["InstanceId"] if attachments else "(none)"
+            savings = size * (GP2_PRICE - GP3_PRICE)
+            volumes.append((vid, size, attached_to, savings))
+
+    if not volumes:
+        print("No gp2 volumes found.")
+        return
+
+    price_delta = GP2_PRICE - GP3_PRICE
+    print(f"gp2 volumes (price delta ${price_delta:.3f}/GB-month):")
+    print("-" * 78)
+    for vid, size, attached_to, savings in volumes:
+        print(f"  {vid:<25} {size:>5}GB  attached={attached_to:<20} ${savings:.2f}/mo savings")
+    print("-" * 78)
+
+    if not args.apply:
+        total_savings = sum(v[3] for v in volumes)
+        print(f"\n  Total potential savings: ${total_savings:.2f}/mo")
+        print("\n(dry-run — pass --apply --volume-id <id> to migrate one, or --apply to migrate ALL)")
+        return
+
+    # Apply mode
+    targets = volumes if not args.volume_id else [v for v in volumes if v[0] == args.volume_id]
+    for vid, size, attached_to, savings in targets:
+        ec2.modify_volume(VolumeId=vid, VolumeType="gp3", Iops=3000, Throughput=125)
+        print(f"  → modify_volume issued for {vid} (gp3, 3000 IOPS, 125 MiB/s)")
+
+    print("\nVolume(s) entering 'modifying' → 'optimizing' state. App stays online.")
+    print("Use `costctl list volume` after ~30 minutes to confirm 'in-use' + gp3.")

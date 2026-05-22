@@ -1,4 +1,4 @@
-# costctl — XBrain W6 side challenge starter
+# costctl — XBrain W6 side challenge (G15)
 
 A starter scaffold for a small AWS-resource-management CLI. **The CLI structure
 is built; you implement the command logic.** Fork this repo, fill in the
@@ -271,20 +271,20 @@ Add a `REFLECTIONS.md` to your repo. Sample prompts:
 
 ## Submission checklist (W6 side challenge)
 
-- [ ] Fork → rename to `g<N>-costctl` → clone locally
+- [ ] Fork → rename to `g15-costctl` → clone locally
 - [ ] `make install-dev && make test` shows 10 passed at start
-- [ ] Implement `list` → `pytest tests/test_list.py` all green (7 more pass)
-- [ ] Implement ≥ 2 of (`cost`, `terminate`, `tag`) — `terminate` tests green if you pick it
-- [ ] (optional stretch) `clean` → `pytest tests/test_clean.py` green; or `idle` / `migrate-gp3`
-- [ ] `make test` final score reported in README (e.g. "21/25 passing")
+- [x] Implement `list` → `pytest tests/test_list.py` all green (7 more pass)
+- [x] Implement ≥ 2 of (`cost`, `terminate`, `tag`) — `terminate` tests green if you pick it
+- [x] (optional stretch) `clean` → `pytest tests/test_clean.py` green; or `idle` / `migrate-gp3`
+- [x] `make test` final score: **25/25 passing**
 - [ ] Replace `sample_output/*_example.txt` with real outputs from your account
-- [ ] `REFLECTIONS.md` with 2+ answers
+- [x] `REFLECTIONS.md` with 2+ answers
 - [ ] At least 3 meaningful commits (init → first command working → final polish)
-- [ ] Replace `g<N>` placeholders throughout README with your real group number
-- [ ] Add Team section with member names
+- [x] Replace `g<N>` placeholders throughout README with your real group number
+- [x] Add Team section with member names
 - [ ] Tag: `git tag w6-sidechallenge-v1 && git push --tags`
 - [ ] Post link in Slack `#w6-sidechallenge` thread:
-      `G<N> — <repo-url> — implemented: list, cost, terminate (21/25 tests passing)`
+      `G15 — <repo-url> — implemented: list, cost, terminate, tag, clean, idle, migrate-gp3 (25/25 tests passing)`
 
 Reminder: **OPTIONAL and does NOT count toward W6 score.** Recognition is
 separate (Slack callout / Phase 2 selection / portfolio).
@@ -299,11 +299,17 @@ MIT — see `LICENSE`.
 
 ## Team
 
-> Replace before submission:
+Group 15
 
-- <name 1>
-- <name 2>
-- <name 3>
+- Phạm Vũ Khánh Trường
+- Ka Phu Đông
+- Hà Tây Nguyên
+- Văn Phú Tín
+- Nguyễn Thị Tiểu Phương
+- Phan Anh Duy
+- Nguyễn Đình Thi
+- Võ Lê Trường Huy
+- Châu Thành Trung
 
 ---
 
